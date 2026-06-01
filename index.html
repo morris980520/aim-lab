@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>百音獵手：100分限時挑戰賽</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+        body {
+            background-color: #0d0f1d;
+            font-family: 'Microsoft JhengHei', Arial, sans-serif;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        /* 頂部數據看板 */
+        #ui-panel {
+            display: flex;
+            gap: 40px;
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 12px 40px;
+            border-radius: 50px;
+            border: 1px solid rgba(255, 71, 87, 0.3);
+            box-shadow: 0 0 15px rgba(255, 71, 87, 0.1);
+        }
+        .stat-val {
+            color: #00ffaa;
+            text-shadow: 0 0 8px rgba(0, 255, 170, 0.6);
+        }
+        /* 限時倒數計時 */
+        #lbl-timer {
+            color: #ff4757;
+            text-shadow: 0 0 8px rgba(255, 71, 87, 0.6);
+        }
+        /* 遊戲視窗舞台 */
+        #game-stage {
+            width: 850px;
+            height: 550px;
+            background: radial-gradient(circle, #181b32, #080a14);
+            position: relative;
+            border: 3px solid #ff4757;
+            border-radius: 12px;
+            box-shadow: 0 0 25px rgba(255, 71, 87, 0.2);
+            cursor: crosshair; /* 準心游標 */
+            overflow: hidden;
+        }
+        /* 怪物設計 */
+        .monster {
+            width: 50px;
+            height: 50px;
+            position: absolute;
+            cursor: pointer;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            /* 保持緩慢的移動動畫 (1.5秒完成移動) */
+            transition: left 1.5s ease-in-out, top 1.5s ease-in-out, transform 0.1s;
+        }
+        /* 怪物發光核心 */
+        .monster::after {
+            content: '';
+            width: 24px;
+            height: 24px;
+            background: #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 15px currentColor;
+        }
+        .monster:active {
+            transform: scale(0.8);
+        }
+        /* 彈出覆蓋畫面 */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(8, 10, 20, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+        .overlay h2 {
+            font-size: 45px;
+            margin-bottom: 20px;
+            letter-spacing: 3px;
+            background: linear-gradient(45deg, #ff4757, #ffa502);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 10px rgba(255, 71, 87, 0.3);
+        }
+        .overlay p {
+            font-size: 18px;
+            margin-bottom: 35px;
+            color: #a0a5c0;
+            text-align: center;
+            line-height: 1.6;
+        }
+        /* 按鈕 */
+        .btn {
+            padding: 14px 45px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #fff;
+            background: #ff4757;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(255, 71, 87, 0.4);
+            transition: all 0.2s ease;
+        }
+        .btn:hover {
+            background: #ff6b81;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(255, 107, 129, 0.6);
+        }
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-panel">
+        <div>關卡: <span id="lbl-level" class="stat-val">1</span>/5</div>
+        <div>分數: <span id="lbl-score" class="stat-val">0</span>/100</div>
+        <div>倒數時間: <span id="lbl-timer">60</span> 秒</div>
+        <div>剩餘怪物: <span id="lbl-monsters" class="stat-val">0</span></div>
+    </div>
+
+    <div id="game-stage">
+        
+        <div id="start-overlay" class="overlay">
+            <h2>100 POINTS CHALLENGE</h2>
+            <p>點擊畫面上的慢速霓虹怪物。擊殺一隻獲得 1 分。<br>共有 5 個關卡，怪物數量會逐關增加，總分為 100 分！<br>⚠️ 警告：每個關卡限制 1 分鐘，超時未清空怪物即判定失敗！</p>
+            <button class="btn" onclick="startGame()">開始作戰</button>
+        </div>
+
+        <div id="next-overlay" class="overlay hidden">
+            <h2>LEVEL CLEAR</h2>
+            <p id="next-level-text">準備進入下一關...</p>
+            <button class="btn" onclick="startNextLevel()">進入下一關</button>
+        </div>
+
+        <div id="gameover-overlay" class="overlay hidden">
+            <h2 id="gameover-title">全關卡制霸！</h2>
+            <p id="gameover-desc">戰績計算中...</p>
+            <button class="btn" onclick="resetGame()">再次挑戰</button>
+        </div>
+
+    </div>
+
+    <script>
+        const stage = document.getElementById('game-stage');
+        const maxLevel = 5;
+        const timeLimitPerLevel = 60; // 每個關卡限制 60 秒
+        
+        let score = 0;
+        let currentLevel = 1;
+        let timeLeft = timeLimitPerLevel;
+        let monstersLeft = 0;
+        
+        let timerInterval = null;
+        let moveInterval = null;
+        let monsterElements = [];
+
+        // 核心設定：【數量逐關增加】且【加總剛好 100 分】與【移動速度慢】
+        const levelSettings = {
+            1: { count: 10 }, // 第1關：10隻 (得分10)
+            2: { count: 15 }, // 第2關：15隻 (累積25)
+            3: { count: 20 }, // 第3關：20隻 (累積45)
+            4: { count: 25 }, // 第4關：25隻 (累積70)
+            5: { count: 30 }  // 第5關：30隻 (累積100)
+        };
+
+        // 怪物的移動頻率：保持緩慢（每 2 秒才會隨機更換一次位置）
+        const monsterMoveSpeed = 2000; 
+
+        // 開始全新遊戲
+        function startGame() {
+            document.getElementById('start-overlay').classList.add('hidden');
+            score = 0;
+            currentLevel = 1;
+            
+            document.getElementById('lbl-score').innerText = score;
+            
+            initLevel();
+        }
+
+        // 初始化關卡設定
+        function initLevel() {
+            document.getElementById('lbl-level').innerText = currentLevel;
+            monstersLeft = levelSettings[currentLevel].count;
+            document.getElementById('lbl-monsters').innerText = monstersLeft;
+
+            // 重新重置倒數時間為 60 秒
+            timeLeft = timeLimitPerLevel;
+            document.getElementById('lbl-timer').innerText = timeLeft;
+
+            clearMonsters();
+
+            // 生成該關卡數量的怪物
+            for (let i = 0; i < monstersLeft; i++) {
+                createMonster();
+            }
+
+            // 啟動倒數計時器與緩慢移動計時器
+            startTimer();
+            moveInterval = setInterval(moveMonsters, monsterMoveSpeed);
+        }
+
+        // 建立單一怪物物件
+        function createMonster() {
+            const monster = document.createElement('div');
+            monster.classList.add('monster');
+            
+            // 隨關卡推進改變視覺霓虹顏色
+            const colors = ['#00ffaa', '#00bfff', '#ffaa00', '#ff00ff', '#ff4757'];
+            const color = colors[(currentLevel - 1) % colors.length];
+            monster.style.color = color;
+            monster.style.backgroundColor = color + '22'; // 帶有 13% 透明度的背景色
+            monster.style.border = `2px solid ${color}`;
+
+            // 初始隨機坐標
+            const pos = getRandomPosition();
+            monster.style.left = pos.x + 'px';
+            monster.style.top = pos.y + 'px';
+
+            // 滑鼠點擊擊殺事件
+            monster.addEventListener('mousedown', function(e) {
+                e.stopPropagation(); // 防止事件穿透
+                killMonster(monster);
+            });
+
+            stage.appendChild(monster);
+            monsterElements.push(monster);
+        }
+
+        // 計算舞台邊界內的隨機安全坐標 (扣除怪物寬高 50x50)
+        function getRandomPosition() {
+            const maxX = stage.clientWidth - 50;
+            const maxY = stage.clientHeight - 50;
+            return {
+                x: Math.floor(Math.random() * maxX),
+                y: Math.floor(Math.random() * maxY)
+            };
+        }
+
+        // 驅使所有怪物緩慢移到新座標
+        function moveMonsters() {
+            monsterElements.forEach(monster => {
+                const pos = getRandomPosition();
+                monster.style.left = pos.x + 'px';
+                monster.style.top = pos.y + 'px';
+            });
+        }
+
+        // 擊殺怪物邏輯
+        function killMonster(monsterElement) {
+            monsterElement.remove();
+            monsterElements = monsterElements.filter(m => m !== monsterElement);
+
+            score++; // 擊殺獲得1分
+            monstersLeft--;
+            document.getElementById('lbl-score').innerText = score;
+            document.getElementById('lbl-monsters').innerText = monstersLeft;
+
+            // 如果該關卡怪物全部清空
+            if (monstersLeft === 0) {
+                // 先暫停計時，避免在過渡畫面時時間繼續扣
+                clearInterval(timerInterval);
+                clearInterval(moveInterval);
+                checkLevelProgress();
+            }
+        }
+
+        // 判斷關卡進度
+        function checkLevelProgress() {
+            if (currentLevel < maxLevel) {
+                currentLevel++;
+                const nextConfig = levelSettings[currentLevel];
+                document.getElementById('next-level-text').innerHTML = 
+                    `第 ${currentLevel-1} 關清除成功！<br><br>下一關（第 ${currentLevel} 關）情報：<br>怪物數量將增加至 <span class="stat-val">${nextConfig.count}</span> 隻！<br>同樣要在 <span style="color:#ff4757; font-weight:bold;">60秒</span> 內全部消滅，準備好了嗎？`;
+                document.getElementById('next-overlay').classList.remove('hidden');
+            } else {
+                endGame(true); // 5 關全數通關
+            }
+        }
+
+        // 進入下一關
+        function startNextLevel() {
+            document.getElementById('next-overlay').classList.add('hidden');
+            initLevel();
+        }
+
+        // 遊戲倒數計時器 (每關獨立 60 秒)
+        function startTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                document.getElementById('lbl-timer').innerText = timeLeft;
+                
+                // 時間到，未清空怪物則判定輸了
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    clearInterval(moveInterval);
+                    endGame(false);
+                }
+            }, 1000);
+        }
+
+        // 清空當前關卡的實體物件與計時器
+        function clearMonsters() {
+            monsterElements.forEach(m => m.remove());
+            monsterElements = [];
+            if (moveInterval) clearInterval(moveInterval);
+            if (timerInterval) clearInterval(timerInterval);
+        }
+
+        // 結束遊戲 (isWin 為 true 代表全破，false 代表超時失敗)
+        function endGame(isWin) {
+            clearMonsters();
+
+            const gameoverOverlay = document.getElementById('gameover-overlay');
+            const title = document.getElementById('gameover-title');
+            const desc = document.getElementById('gameover-desc');
+
+            if (isWin) {
+                title.innerText = "🏆 完美通關成功！";
+                title.style.background = "linear-gradient(45deg, #00ffaa, #00bfff)";
+                title.style.webkitBackgroundClip = "text";
+                desc.innerHTML = `太厲害了！你成功突破了時間限制，消滅了所有關卡的怪物！<br><br>最終總得分：<span class="stat-val" style="font-size:30px;">${score}</span> / 100 滿分！`;
+            } else {
+                title.innerText = "❌ 戰敗：時間耗盡";
+                title.style.background = "linear-gradient(45deg, #ff4757, #ff6b81)";
+                title.style.webkitBackgroundClip = "text";
+                desc.innerHTML = `很遺憾！你未能在 1 分鐘（60秒）內清除第 ${currentLevel} 關的所有目標。<br><br>最終停留關卡：第 ${currentLevel} 關<br>最終獲得分數：<span class="stat-val">${score}</span> 分`;
+            }
+            
+            gameoverOverlay.classList.remove('hidden');
+        }
+
+        // 重新開始遊戲
+        function resetGame() {
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            startGame();
+        }
+    </script>
+</body>
+</html>
